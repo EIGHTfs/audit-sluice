@@ -26,12 +26,24 @@ test('hardcoded-abs-path：Linux 绝对路径字面量真命中（4 种形态都
     String.raw`const c = '\\server\share\z.json';`,
     String.raw`const d = 'file:///tmp/w.json';`,
   ].join('\n');
+  // 形状识别：4 种写法都必须被正则认出（这一层与「报不报」无关）
   const hits = hardcodedAbsPathHits(text);
   assert.ok(hits.length >= 4, `四种形态都应命中（实际 ${hits.length} 条：${hits.map((h) => h.os).join(',')}）`);
-  // 一行可能被两个正则同时命中（`C:\\server` 既像盘符又像 UNC），所以断言「行号集合」而非「每条 os」
-  assert.deepEqual([...hardcodedAbsPathLines(text)].sort((x, y) => x - y), [1, 2, 3, 4]);
   const kinds = new Set(hits.map((h) => h.os));
   for (const k of ['posix', 'windows', 'unc', 'file-url']) assert.ok(kinds.has(k), `应识别 ${k} 形态`);
+
+  // 报出口径：路径只作为**数据**（常量默认值 / 断言期望值 / fixture 字段）时不报——
+  //   这类写法不参与文件系统操作，换机不会失效，报出来只会制造逐条核实的噪音
+  assert.deepEqual([...hardcodedAbsPathLines(text)], [], '仅作为数据的路径字面量不报');
+
+  // 对照：同一个字面量一旦交给文件 API，必须照报（否则只是把误报换成了漏报）
+  const ioText = [
+    String.raw`const a = readFileSync('/volume1/data/x.json');`,
+    String.raw`const b = File('C:\Users\me\y.json');`,
+    String.raw`const c = Paths.get('/volume1/other.json');`,
+  ].join('\n');
+  assert.deepEqual([...hardcodedAbsPathLines(ioText)].sort((x, y) => x - y), [1, 2, 3],
+    '真做文件 IO 的三行都必须报');
 });
 
 test('hardcoded-abs-path：相对路径 / path.join 写法不该报', () => {
