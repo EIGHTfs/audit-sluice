@@ -61,18 +61,18 @@ rules:
     fixable: false
 
   - id: java/max-function-length
-    name: "Java/Kotlin 方法长度不超过 50 行"
+    name: "Java/Kotlin 方法长度不超过 80 行"
     category: "readability"
     severity: "warning"
     description: "过长的方法难以理解和维护（Java/Kotlin 版）"
-    max_lines: 50
+    max_lines: 80
     exts: ["java", "kt"]
     # 序列化/反序列化职责方法豁免——Api response 模型类（Pixiv 项目）的
     #   Json 序列化代码行数天然超长，拆分复杂化数据传递与生命周期（同 python 先例）
     scope_rules:
       - scope: "serialization"
         action: "exempt"
-        reason: "序列化/反序列化职责方法：Json 模型类是数据载体，超 50 行是职责自然形态"
+        reason: "序列化/反序列化职责方法：Json 模型类是数据载体，超 80 行是职责自然形态"
     fixable: true
 
   - id: java/max-file-length

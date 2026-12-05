@@ -130,11 +130,11 @@ rules:
     fixable: false
 
   - id: readability/max-function-length
-    name: "函数长度不超过 50 行"
+    name: "函数长度不超过 80 行"
     category: "readability"
     severity: "warning"
     description: "过长的函数难以理解和维护"
-    max_lines: 50
+    max_lines: 80
     exts: ["js", "mjs", "cjs", "ts", "tsx", "jsx"]
     # 2026-09-23 作用域（P1）：启动路径初始化函数（apply/init/main/bootstrap/setup 等）豁免
     # 2026-10-05 作用域（评审规则③）：序列化/反序列化职责函数（serialize/to_json/from_json/

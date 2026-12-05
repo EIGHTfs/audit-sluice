@@ -62,11 +62,11 @@ rules:
     fixable: false
 
   - id: python/max-function-length
-    name: "Python 函数长度不超过 50 行"
+    name: "Python 函数长度不超过 80 行"
     category: "readability"
     severity: "warning"
     description: "过长的函数难以理解和维护（Python 版）"
-    max_lines: 50
+    max_lines: 80
     exts: ["py"]
     # 2026-10-05（评审规则③）：序列化/反序列化职责函数豁免——意义明确、变量生命周期
     #   仅当前会话时代码常超百行，过度拆分复杂化数据传递与生命周期（得不偿失）。

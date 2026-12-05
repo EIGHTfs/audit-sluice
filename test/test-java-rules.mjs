@@ -153,10 +153,10 @@ test('auditFile：Java 长方法触发 java/max-function-length（func-lines 生
   const grouped = {};
   for (const r of compiled) (grouped[r.kind] ||= []).push(r);
   const lines = ['public class LongMethod {', '    public void tooLong() {'];
-  for (let i = 0; i < 55; i++) lines.push(`        int v${i} = ${i};`);
+  for (let i = 0; i < 90; i++) lines.push(`        int v${i} = ${i};`);
   lines.push('    }', '}');
   const findings = auditFile({ file: 'src/LongMethod.java', relPath: 'src/LongMethod.java', text: lines.join('\n'), grouped }, { level: 'full', repoPath: '.' });
-  assert.ok(findings.some((f) => f.rule === 'java/max-function-length'), '55 行方法应触发 java/max-function-length');
+  assert.ok(findings.some((f) => f.rule === 'java/max-function-length'), '90 行方法应触发 java/max-function-length');
   assert.ok(findings.some((f) => f.rule === 'java/magic-number'), '魔数规则对 Java 生效');
 });
 

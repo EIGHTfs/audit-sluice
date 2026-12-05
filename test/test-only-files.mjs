@@ -24,9 +24,9 @@ import { join } from 'node:path';
 import { auditChanged } from '../lib/engine/orchestrate.js';
 import { mkdtempTracked } from './helpers/tmp-dir.mjs';
 
-/** 造一个必然被结构规则盯上的文件（函数体 60 行 > 阈值 50）。 */
+/** 造一个必然被结构规则盯上的文件（函数体 90 行 > 阈值 80）。 */
 function longFunctionSource(functionName) {
-  const body = Array.from({ length: 60 }, (_, index) => `  const step${index} = ${index};`).join('\n');
+  const body = Array.from({ length: 90 }, (_, index) => `  const step${index} = ${index};`).join('\n');
   return `export function ${functionName}() {\n${body}\n  return 0;\n}\n`;
 }
 
