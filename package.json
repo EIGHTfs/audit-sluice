@@ -1,6 +1,6 @@
 {
   "name": "audit-sluice",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "代码审计 CLI：规则驱动 + AST/正则检查 + 评分 + 豁免（零配置可跑，输出单行 JSON 契约）",
   "type": "module",
   "main": "./lib/index.js",
@@ -15,6 +15,7 @@
   },
   "files": [
     "lib",
+    "skills",
     "cli.mjs",
     "scripts/scan-file-io.mjs",
     "scripts/doc-tree.mjs",

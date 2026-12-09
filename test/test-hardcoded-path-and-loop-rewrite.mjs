@@ -187,3 +187,38 @@ test('临时目录前缀不能过宽：/tmpfoo 不是临时目录', () => {
   assert.equal(hardcodedAbsPathHits(text).length, 0,
     '/tmpfoo 不匹配 /tmp 前缀正则（要求后面是 / 或结尾）⇒ 但它也不在 PATH_RES 白名单里，故不报');
 });
+
+test('hardcoded-abs-path：中文路径按「是否存在」定夺，不是一律丢弃', async () => {
+  const { join } = await import('node:path');
+  const { existsSync } = await import('node:fs');
+
+  // ① 机制层（与运行环境无关）：真实存在的中文路径必须**进入 hits**，不被 PROSE_MIXED 丢弃。
+  //   这里用 /tmp 前缀只为拿到一个「能真实创建」的目录，判的是 hits 层；
+  //   /tmp 属系统标准路径（由 paths/system-path-literal 管），所以不断言 lines 层。
+  const { mkdtempSync, writeFileSync, mkdirSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const base = mkdtempSync(join(tmpdir(), 'audit-cn-'));
+  const cnDir = join(base, '工作区');
+  mkdirSync(cnDir);
+  const cnFile = join(cnDir, '样本.json');
+  writeFileSync(cnFile, '{}');
+  const hits = hardcodedAbsPathHits(`const p = File("${cnFile}");`);
+  assert.equal(hits.length, 1, '存在的中文路径必须被识别为路径，不能因含 CJK 直接丢弃');
+  assert.equal(hits[0].accessible, true);
+
+  // ② 端到端（本机仓库路径本身含中文时才有意义）：它出现在 lines 层
+  const repoRoot = process.cwd();
+  const repoFile = join(repoRoot, 'package.json');
+  if (/[\u4e00-\u9fff]/.test(repoFile) && existsSync(repoFile)) {
+    assert.deepEqual([...hardcodedAbsPathLines(`const p = File("${repoFile}");`)], [1],
+      '本机仓库路径含中文且真实存在，必须被报（这正是修复前漏掉的那类）');
+  }
+
+  // ③ 不存在的中文路径 ⇒ 仍按散文/示例丢弃（保持原判据意图，避免把注释里的举例变成噪音）
+  assert.deepEqual([...hardcodedAbsPathLines('const q = "/volume1/不存在的中文目录/file.json";')], [],
+    '不存在的中文路径无法证明是真实路径，按散文丢弃');
+
+  // ④ 注释里的中文路径示例 ⇒ 不报（整行注释本来就不参与判定）
+  assert.deepEqual([...hardcodedAbsPathLines('// 示例：/volume1/xxx/工作区/某目录，换机即失效')], [],
+    '注释里的路径示例不报');
+});

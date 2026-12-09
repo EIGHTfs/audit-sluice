@@ -1,5 +1,19 @@
 # 更新日志
 
+## 0.1.5
+
+- 修：`paths/hardcoded-absolute-path` **中文路径一律漏报**。原判据把「命中里含 CJK/全角标点」
+  直接当散文丢弃，依据是「真实路径不会含中文」——这个假设在中文环境不成立
+  （工作目录本身就可能含中文，如 `/volume1/.../工作区/<repo>`）。改为按**是否存在**定夺：
+  真实存在 ⇒ 是路径（哪怕含中文）；不存在且含 CJK ⇒ 仍按散文举例丢弃（保住原判据的意图）
+- 修：`scripts/scan-version.mjs` 在本包**直接崩溃**（`ERR_MODULE_NOT_FOUND: lib/self/index.js`）——
+  它是从另一套结构的插件抄来的，硬依赖 `lib/self` / `docs/CHANGELOG.md` / `dshgp-version` 标记块，
+  本包一个都没有。按本包实际结构重写：以 `package.json` 为唯一事实源，校验 CLI 用 `v${VERSION}` 模板、
+  CHANGELOG 有对应版本条目；并反向检查「源码里写死当前版本号」
+- 新增：`skills/audit-quickstart.md` —— 三分钟上手（三个入口、只看四个字段、豁免纪律、误报该怎么处理）
+- 修：`package.json` 的 `files` 缺 `skills` ⇒ npm 包与部署态都拿不到 skill 文档（对照其他插件均有）。
+  现已加入，`skills/*.md` 随包分发
+
 ## 0.1.4
 
 - 修：审计扩展脚本（`scripts/audit-ext/*.mjs`）**无视 `.auditignore` / `.gitignore` / `scope`**——

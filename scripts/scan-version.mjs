@@ -1,123 +1,93 @@
 #!/usr/bin/env node
 // dsh-skip-i18n: CLI 输出硬编码中文为产品行为（无 i18n 需求）
 /**
- * scan-version.mjs — 版本一致性校验（自身总入口 0.1.4）
+ * scan-version.mjs — 版本一致性校验
  *
- * 校验四处版本必须一致：
- *   1) lib/self/index.js 的 VERSION（单一事实源）
- *   2) package.json 的 version
- *   3) cli.mjs HELP 文本里的 v${VERSION}
- *   4) 版本列表宿主里的当前版本（适配分体式：优先 docs/CHANGELOG.md
- *      的 dshgp-version 标记块；无则回退 README「## 版本列表」章节）
+ * 本包的版本事实源是 **package.json**（没有 lib/self 那一层），因此校验三处：
+ *   1) package.json 的 version（唯一事实源）
+ *   2) cli.mjs HELP 首行用 `v${VERSION}` 模板（模板渲染，不在源码里写死版本号）
+ *   3) CHANGELOG.md 里有该版本的条目（发版后必须留记录）
  * 任一不一致 → exit 1（版本漂移拦截）。
  *
- * 用法：
- *   node scripts/scan-version.mjs            # 校验（npm run scan-version）
- *   node scripts/scan-version.mjs --json     # JSON 输出（机器可读）
+ * 用法：node scripts/scan-version.mjs [--json]
  */
 import { readFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { VERSION, versionInfo, helpSync } from '../lib/self/index.js';
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const ROOT = join(__dirname, '..');
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const json = process.argv.includes('--json');
 
-/**
- * 从 README 正文提取版本列表里的当前版本（新增）。
- *
- * 策略：①先找「（当前）」标记行的版本（最精确：作者显式标注的当前版本）
- *       ②无标记 → 取「## 版本列表 / ## 版本记录 / ## 更新日志」章节内出现的最高版本
- * 返回 { found, version, source }；source 说明取值依据（便于排查）。
- * @param {string} text README 全文
- */
-export function readmeVersion(text = '') {
-  const src = String(text || '');
-  if (!src) return { found: false, version: '', source: '' };
-  // ① 显式「当前」标记：| **1.2.3**（当前） |  或  - **1.2.3**（当前）
-  const cur = /\*{0,2}(\d+\.\d+\.\d+)\*{0,2}\s*[（(]\s*当前\s*[）)]/.exec(src);
-  if (cur) return { found: true, version: cur[1], source: '（当前）标记行' };
-  // ② 版本章节内取最高版本
-  const heads = ['## 版本列表', '## 版本记录', '## 版本历史', '## 更新日志', '## Changelog'];
-  let section = '';
-  for (const head of heads) {
-    const i = src.indexOf(head);
-    if (i < 0) continue;
-    const rest = src.slice(i + head.length);
-    const next = rest.indexOf('\n## ');
-    section = next >= 0 ? rest.slice(0, next) : rest;
-    break;
-  }
-  const scope = section || src;
-  const found = [...scope.matchAll(/\|\s*\*{0,2}(\d+\.\d+\.\d+)\*{0,2}/g)].map((m) => m[1]);
-  if (!found.length) return { found: false, version: '', source: '' };
-  const cmp = (a, b) => {
-    const pa = a.split('.').map(Number);
-    const pb = b.split('.').map(Number);
-    for (let i = 0; i < 3; i++) {
-      if (pa[i] !== pb[i]) return pa[i] - pb[i];
-    }
-    return 0;
-  };
-  const max = found.reduce((a, b) => (cmp(b, a) > 0 ? b : a));
-  return { found: true, version: max, source: section ? '版本列表章节最高版本' : '全文表格最高版本' };
+/** 语义化版本比较（只用于「CHANGELOG 最新条目是否等于当前版本」这类等值判断，故只做解析）。 */
+function parseVersion(text) {
+  const m = /^(\d+)\.(\d+)\.(\d+)/.exec(String(text || '').trim());
+  return m ? { major: Number(m[1]), minor: Number(m[2]), patch: Number(m[3]) } : null;
+}
+
+/** 从 CHANGELOG 取最新一条 `## x.y.z` 版本条目。 */
+function latestChangelogVersion(text) {
+  const m = /^##\s+(\d+\.\d+\.\d+)/m.exec(String(text || ''));
+  return m ? m[1] : '';
 }
 
 function main() {
   const errors = [];
-  // 1) lib/self VERSION（import 已拿） 2) package.json
-  const pkgPath = join(ROOT, 'package.json');
-  let pkgJson = '';
-  try { pkgJson = readFileSync(pkgPath, 'utf8'); } catch (e) { errors.push(`读 package.json 失败: ${e?.message || e}`); }
-  const vi = versionInfo(pkgJson);
-  if (!vi.ok) errors.push(vi.error);
-  // 3) cli.mjs HELP 文本（源码里是 v${VERSION} 模板，运行时渲染为 v<版本>）
-  // 三个 CLI 入口都必须在 HELP 首行引用 v${VERSION} 模板（入口拆成三个后，只查 cli.mjs 会漏掉另外两个）
-  for (const entryFile of ['cli.mjs', 'cli-audit.mjs', 'cli-tool.mjs']) {
-    const entryPath = join(ROOT, entryFile);
-    let entryText = '';
-    if (existsSync(entryPath)) {
-      try { entryText = readFileSync(entryPath, 'utf8'); } catch { /* 忽略 */ }
-    }
-    if (!entryText.includes('v${VERSION}')) {
-      errors.push(`${entryFile} HELP 未引用 v${VERSION} 模板（应在 HELP 首行 <CLI名> v${VERSION}）`);
-    }
+
+  // 1) package.json —— 本包唯一版本事实源
+  let pkgVersion = '';
+  try {
+    const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
+    pkgVersion = String(pkg.version || '');
+    if (!parseVersion(pkgVersion)) errors.push(`package.json version 不是合法语义化版本：${pkgVersion || '(空)'}`);
+  } catch (e) {
+    errors.push(`读 package.json 失败: ${e?.message || e}`);
   }
-  // 4) 版本列表宿主（适配分体式：优先 docs/CHANGELOG.md 的 dshgp-version
-  //    标记块——README 不再内嵌版本表，只有链接引用；无标记块回退 README 章节）
-  //    优先认「（当前）」标记行；无标记则取版本列表章节内最高版本。
-  const changelogPath = join(ROOT, 'docs', 'CHANGELOG.md');
-  const readmePath = join(ROOT, 'README.md');
-  let hostText = '';
-  let hostLabel = '';
-  if (existsSync(changelogPath)) {
+
+  // 2) CLI 入口必须用 v${VERSION} 模板，而不是写死版本号
+  //    写死的话每次发版都要记得改这里，漏改就会 HELP 显示旧版本（而且没人会发现）
+  const cliPath = join(ROOT, 'cli.mjs');
+  let cliUsesTemplate = false;
+  if (!existsSync(cliPath)) {
+    errors.push('找不到 cli.mjs');
+  } else {
     try {
-      const cl = readFileSync(changelogPath, 'utf8');
-      const vs = cl.indexOf('<!-- dshgp-version:start -->');
-      const ve = cl.indexOf('<!-- dshgp-version:end -->');
-      if (vs >= 0 && ve > vs) { hostText = cl.slice(vs, ve); hostLabel = 'docs/CHANGELOG.md（dshgp-version 标记块）'; }
-    } catch { /* 读失败回退 README */ }
+      const text = readFileSync(cliPath, 'utf8');
+      cliUsesTemplate = text.includes('v${VERSION}');
+      if (!cliUsesTemplate) errors.push('cli.mjs HELP 未引用 v${VERSION} 模板（应在 HELP 首行 <CLI名> v${VERSION}）');
+      // 反向检查：源码里不该出现写死的当前版本号（模板之外的重复表达必然漂移）
+      if (pkgVersion && text.includes(`v${pkgVersion}`)) {
+        errors.push(`cli.mjs 里写死了当前版本号 v${pkgVersion}——应改用 v\${VERSION} 模板`);
+      }
+    } catch (e) {
+      errors.push(`读 cli.mjs 失败: ${e?.message || e}`);
+    }
   }
-  if (!hostText) {
-    try { hostText = readFileSync(readmePath, 'utf8'); hostLabel = 'README.md'; }
-    catch (e) { errors.push(`读版本列表宿主失败: ${e?.message || e}`); }
+
+  // 3) CHANGELOG 必须有当前版本的条目
+  const changelogPath = join(ROOT, 'CHANGELOG.md');
+  let changelogVersion = '';
+  if (!existsSync(changelogPath)) {
+    errors.push('找不到 CHANGELOG.md');
+  } else {
+    try {
+      changelogVersion = latestChangelogVersion(readFileSync(changelogPath, 'utf8'));
+      if (!changelogVersion) {
+        errors.push('CHANGELOG.md 未找到任何 `## x.y.z` 版本条目');
+      } else if (pkgVersion && changelogVersion !== pkgVersion) {
+        errors.push(`CHANGELOG.md 最新条目 ${changelogVersion} 与 package.json ${pkgVersion} 不一致——发版后须补该版本条目`);
+      }
+    } catch (e) {
+      errors.push(`读 CHANGELOG.md 失败: ${e?.message || e}`);
+    }
   }
-  const rv = readmeVersion(hostText);
-  if (!rv.found) {
-    errors.push(`${hostLabel} 版本列表未找到版本号（应有「## 版本列表」章节，行形如 | **1.2.3**（当前） | … |）`);
-  } else if (rv.version !== vi.pkgVersion) {
-    errors.push(`${hostLabel} 版本列表当前版本 ${rv.version}（${rv.source}）与 package.json ${vi.pkgVersion} 不一致——发版后须同步版本记录`);
-  }
+
   const ok = errors.length === 0;
   if (json) {
-    const report = { ok, selfVersion: VERSION, pkgVersion: vi.pkgVersion, readmeVersion: rv.version || '', readmeSource: rv.source || '', errors };
-    console.log(JSON.stringify(report, null, 2));
+    console.log(JSON.stringify({ ok, pkgVersion, changelogVersion, cliUsesTemplate, errors }, null, 2));
   } else {
-    console.log(`版本一致性 ${ok ? '✅' : '❌'}: lib/self=${VERSION} / package.json=${vi.pkgVersion} / README=${rv.version || '未找到'} / cli HELP 引用 v\${VERSION} 模板`);
+    console.log(`版本一致性 ${ok ? '✅' : '❌'}: package.json=${pkgVersion || '未找到'} / CHANGELOG=${changelogVersion || '未找到'} / cli 用 v\${VERSION} 模板=${cliUsesTemplate}`);
     for (const e of errors) console.error(`  ✗ ${e}`);
-    if (!ok) console.error('\n修法：改 lib/self/index.js 的 VERSION 与 package.json version 同步（单一事实源在 lib/self）');
+    if (!ok) console.error('\n修法：以 package.json 为单一事实源，同步 CHANGELOG 条目；CLI 用 v${VERSION} 模板渲染');
   }
   process.exitCode = ok ? 0 : 1;
 }
