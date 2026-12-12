@@ -48,6 +48,9 @@ import { score as scoreWithSpec } from './lib/preprocess/score.js';
 // 统一入口：引擎（adapter）→ 豁免编排 → 交中间层算分。本入口不再直接调 auditWithScope，
 // 也不再自己决定「引擎是谁」——换引擎只换 adapter。
 import { runPreprocess } from './lib/preprocess/index.js';
+import {
+  addAuditIgnore, checkAuditIgnore, listAuditIgnore, migrateAuditIgnore, removeAuditIgnore,
+} from './lib/exempt/auditignore-tool.js';
 // 对外门面（library 形态）：本 CLI 直接复用它，保证「CLI 与 library 同一个实现」。
 import { audit as auditLibrary, AuditInputError, getPreprocessManifest } from './lib/index.js';
 import { exemptAction, ioScan, linkCheck, scopeCheck } from './lib/actions.js';
@@ -247,7 +250,7 @@ function emitAndExit(result, exitCode) {
 }
 
 /** 已知子命令。无子命令时默认 audit（兼容批 A 的 `cli.mjs --repo ...` 写法）。 */
-export const SUBCOMMANDS = ['audit', 'manifest', 'config', 'io_scan', 'link_check', 'scope_check', 'exempt_hint'];
+export const SUBCOMMANDS = ['audit', 'manifest', 'config', 'io_scan', 'link_check', 'scope_check', 'exempt_hint', 'exempt'];
 
 /**
  * 按需查询类子命令的参数分派表（键=参数名，值=落到对象上的字段与取值方式）。
@@ -269,6 +272,8 @@ const ACTION_FLAG_SPECS = {
   '--marker': { key: 'marker', needsValue: true },
   '--reason': { key: 'reason', needsValue: true },
   '--dry-run': { key: 'dryRun', needsValue: false, value: true },
+  // 写操作的显式放行位：豁免文件决定「哪些问题被放过」，默认一律只预演，要落盘必须明确 --write
+  '--write': { key: 'write', needsValue: false, value: true },
   '--json': { key: 'json', needsValue: false, value: true },
 };
 
@@ -290,6 +295,26 @@ export function parseActionArgs(argv = []) {
 
 /** 按需查询类子命令分派。返回值即 action 的结果对象。 */
 async function runAction(command, options) {
+  if (command === 'exempt') {
+    // 豁免文件的增删查：文件名由实现固定，调用方不需要（也不能）拼写文件名
+    const repoPath = options.repo || process.cwd();
+    const action = String(options.action || 'list');
+    const dryRun = options.write !== true;
+    if (action === 'list') return listAuditIgnore({ repoPath });
+    if (action === 'check') return checkAuditIgnore({ repoPath });
+    if (action === 'add') {
+      return addAuditIgnore({
+        repoPath,
+        path: options.path || '',
+        rules: options.rule ? String(options.rule).split(',').map((item) => item.trim()).filter(Boolean) : [],
+        reason: options.reason || '',
+        dryRun,
+      });
+    }
+    if (action === 'remove') return removeAuditIgnore({ repoPath, path: options.path || '', dryRun });
+    if (action === 'migrate') return migrateAuditIgnore({ repoPath, dryRun });
+    throw new GateUsageError(`exempt 不支持的 action：${action}（可用 list / check / add / remove / migrate）`);
+  }
   if (command === 'io_scan') return ioScan({ root: options.repo || '', writeOnly: options.writeOnly === true });
   if (command === 'link_check') return linkCheck({ path: options.path || '' });
   if (command === 'scope_check') {

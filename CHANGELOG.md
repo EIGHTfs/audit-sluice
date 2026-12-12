@@ -1,5 +1,22 @@
 # 更新日志
 
+## 0.1.6
+
+- 新增：`.auditignore` 的**工具化读写**（`lib/exempt/auditignore-tool.js` + CLI 子命令 `exempt`
+  + 公开面 `auditIgnoreAction`，供 AI 经工具调用）。动作：add / remove / list / check / migrate。
+  **文件名由实现固定**——此前有人把文件写成 `.adultignore`（audit→adult），内容格式完全正确、
+  豁免却一条没生效，而引擎不报错。把写入收敛到工具后，拼写错误从根本上不可能发生。
+  默认 dryRun，真写需显式放行；删除按路径整条移除（不按行号，行号会漂移）；
+  check 会校验格式并列出「没写理由」的条目（没有理由的豁免半年后无法判断能否删）。
+- 修：`.auditignore` **文件名拼错时静默失效**。新增 `lib/engine/auditignore-path.js` 统一解析：
+  标准名 `.auditignore` 优先；找不到时接受几个高频手误变体（`.adultignore` / `.audit-ignore` /
+  `.auditIgnore` / `.auditignor`），**但必须如实提示「你用的不是标准名」**——否则等于把拼写错误长期固化。
+  两文件并存时以标准名为准，并在结果里报告「多余文件未被读取」。
+  全仓 7 处硬编码 `join(root, '.auditignore')` 全部收敛到该解析入口。
+- 修：工具写出的整路径豁免曾把理由写成行内 `dist/ # 理由`。gitignore 语法只在**行首**认注释，
+  引擎会把整串当路径 ⇒ 豁免静默失效。改为「理由写上一行注释 + 路径行保持纯净」。
+- 修：理由写在上一行注释时，list/check 读不回（误报「没写理由」）。解析改为回看紧邻注释。
+
 ## 0.1.5
 
 - 修：`paths/hardcoded-absolute-path` **中文路径一律漏报**。原判据把「命中里含 CJK/全角标点」

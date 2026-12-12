@@ -16,6 +16,13 @@ audit-sluice audit --repo <路径> --visibility private --json
 # 本次临时豁免（仅本次、不落盘）
 audit-sluice audit --repo <路径> --exempt-paths a.js,b.js --exempt-reason <理由> --json
 
+# 豁免清单读写（默认只预演，--write 才落盘）
+audit-sluice exempt --repo <路径> --action add --path dist/ --reason <理由>
+audit-sluice exempt --repo <路径> --action add --path lib/x.js --rule readability/magic-number-smart --reason <理由> --write
+audit-sluice exempt --repo <路径> --action list
+audit-sluice exempt --repo <路径> --action check
+audit-sluice exempt --repo <路径> --action migrate --write
+
 # 预处理清单（宿主据此挂路由 / 注册工具）
 audit-sluice manifest --json
 
@@ -114,8 +121,13 @@ const result = await audit({ repoPath: '/path/to/repo', scope: 'full', visibilit
 | 目录标记 | 目录里放空文件 `.samples` | 照常出结果但不拦截 |
 | 目录标记 | 目录里放空文件 `.test` | 整目录完全跳过 |
 | 忽略清单 | 仓库根 `.auditignore` | 所列文件不参与审计 |
+| 忽略清单·细粒度 | `lib/x.js : readability/magic-number-smart  # 理由` | 只免该规则，其余照审 |
 | 临时豁免 | `--exempt-paths a,b` | 仅本次有效，不落盘 |
 | 私有库 | `--visibility private` | 只报告不拦截 |
+
+`.auditignore` 建议用 `exempt` 子命令写（`--action add/remove/list/check/migrate`，默认预演、`--write` 落盘）：
+文件名由程序固定，手写容易拼成 `.adultignore` 这类——引擎会**静默忽略**，豁免一条都不生效。
+整路径豁免的理由写在上一行注释（`# 路径 — 理由`），行内 `#` 会被当成路径的一部分。
 
 标记清单与逐条语义见 [docs/DETAILS-EXEMPT-AND-RULES.md](https://github.com/EIGHTfs/audit-sluice/blob/master/docs/DETAILS-EXEMPT-AND-RULES.md)。
 

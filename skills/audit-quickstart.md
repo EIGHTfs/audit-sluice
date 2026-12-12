@@ -67,18 +67,36 @@ GET /api/preprocess/audit?repo=<编码后的路径>&scope=diff&groupBy=rule
 
 ## 四、豁免（只在确认是误报后写）
 
-在仓库根放 `.auditignore`：
+**用工具写，不要手写文件**。文件名和格式都容易错，而错法是静默的：
 
-```
-# 格式：<规则ID> <文件路径>[:行号]   # 理由
-paths/hardcoded-absolute-path shared/src/test/ImageRefTest.kt:41   # 测试样例常量，不做文件 IO
+```bash
+# 整目录豁免（dist/ 这类构建产物）
+node cli.mjs exempt --repo <路径> --action add --path dist/ --reason 构建产物 --write
+
+# 细粒度：只免这一条规则，其余照审
+node cli.mjs exempt --repo <路径> --action add --path lib/x.js --rule readability/magic-number-smart --reason 参数表 --write
+
+# 先看效果（默认就是预演，不加 --write 不落盘）
+node cli.mjs exempt --repo <路径> --action add --path dist/ --reason 构建产物
+
+# 盘点 / 校验 / 把误拼文件搬正
+node cli.mjs exempt --repo <路径> --action list
+node cli.mjs exempt --repo <路径> --action check
+node cli.mjs exempt --repo <路径> --action migrate --write
 ```
 
 三条纪律：
 
 - **精确到文件/行**，不要用目录通配（同目录里既有 fixture 也可能有真读文件的代码）。
-- **必须写理由**，否则半年后没人知道为什么豁免。
+- **必须写理由**，否则半年后没人知道为什么豁免（`--action check` 会列出没写理由的条目）。
 - 修好规则后**回头删掉对应豁免** —— 留着会掩盖同类新问题。
+
+两个静默失败的真实教训（工具已经帮你避开，手写时要知道）：
+
+| 错法 | 后果 |
+|---|---|
+| 文件名写成 `.adultignore` | 引擎只认 `.auditignore`，整份清单一条都不生效，**且不报错**（工具会认并提示改名，`--action migrate` 可搬正） |
+| 整路径写 `dist/ # 理由` | gitignore 只在**行首**认注释，整串会被当成路径 ⇒ 豁免失效（工具把理由写到上一行） |
 
 ## 五、这套引擎的误报是怎么处理的
 
